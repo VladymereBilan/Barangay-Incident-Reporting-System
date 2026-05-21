@@ -43,6 +43,10 @@ const incidentSchema = new mongoose.Schema(
     personnelNotes: {
       type: String,
       default: ''
+    },
+    residentNotes: {
+      type: String,
+      default: ''
     }
   },
   {

@@ -4,6 +4,7 @@ const { body, param } = require('express-validator');
 const {
   createIncident,
   getResidentIncidents,
+  updateIncidentByResident,
   getAllIncidentsForAdmin,
   updateIncidentByAdmin,
   getAssignedIncidentsForPersonnel,
@@ -31,6 +32,21 @@ router.post(
 );
 
 router.get('/my-reports', protect, authorizeRoles('resident'), getResidentIncidents);
+
+router.patch(
+  '/resident/:id',
+  protect,
+  authorizeRoles('resident'),
+  [
+    param('id').isMongoId().withMessage('Valid incident id is required.'),
+    body('description').optional().isString().withMessage('description must be a string.'),
+    body('location').optional().isString().withMessage('location must be a string.'),
+    body('incidentDate').optional().isISO8601().withMessage('incidentDate must be a valid date (YYYY-MM-DD).'),
+    body('residentNotes').optional().isString().withMessage('residentNotes must be a string.')
+  ],
+  validateRequest,
+  updateIncidentByResident
+);
 
 router.get('/admin/all', protect, authorizeRoles('admin'), getAllIncidentsForAdmin);
 

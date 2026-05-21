@@ -14,6 +14,7 @@ function App() {
     return saved ? JSON.parse(saved) : null;
   });
   const [incidents, setIncidents] = useState([]);
+  const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [feedbackMessage, setFeedbackMessage] = useState('');
@@ -30,6 +31,16 @@ function App() {
     setErrorMessage('');
     setFeedbackMessage('');
   };
+
+  useEffect(() => {
+    if (!feedbackMessage) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setFeedbackMessage('');
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [feedbackMessage]);
 
   const loadIncidentsByRole = async (currentToken, role) => {
     if (!currentToken || !role) {
@@ -98,11 +109,55 @@ function App() {
     }
   };
 
+  const handleRegister = async (form) => {
+    setLoading(true);
+    clearMessages();
+
+    try {
+      const registerResponse = await api.register(form);
+      const registerData = registerResponse.data;
+      const profileResponse = await api.getMyProfile(registerData.token);
+
+      const authData = {
+        token: registerData.token,
+        user: profileResponse.data
+      };
+
+      saveAuth(authData);
+      await loadIncidentsByRole(authData.token, authData.user.role);
+      setFeedbackMessage('Account created successfully.');
+    } catch (error) {
+      setErrorMessage(error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleLogout = () => {
     setAuth(null);
     setIncidents([]);
+    setUsers([]);
     clearMessages();
     localStorage.removeItem(STORAGE_KEY);
+  };
+
+  const handleLoadUsers = async () => {
+    if (!token) {
+      return [];
+    }
+    setLoading(true);
+    clearMessages();
+    try {
+      const response = await api.getAllUsers(token);
+      const nextUsers = response.data || [];
+      setUsers(nextUsers);
+      return nextUsers;
+    } catch (error) {
+      setErrorMessage(error.message);
+      return [];
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleCreateIncident = async (incidentForm) => {
@@ -112,6 +167,22 @@ function App() {
       await api.createIncident(token, incidentForm);
       await loadIncidentsByRole(token, user.role);
       setFeedbackMessage('Incident submitted successfully.');
+      return true;
+    } catch (error) {
+      setErrorMessage(error.message);
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResidentUpdate = async (incidentId, updateBody) => {
+    setLoading(true);
+    clearMessages();
+    try {
+      await api.updateIncidentByResident(token, incidentId, updateBody);
+      await loadIncidentsByRole(token, user.role);
+      setFeedbackMessage('Incident information updated successfully.');
       return true;
     } catch (error) {
       setErrorMessage(error.message);
@@ -133,8 +204,10 @@ function App() {
       await api.updateIncidentByAdmin(token, incidentId, payload);
       await loadIncidentsByRole(token, user.role);
       setFeedbackMessage('Incident updated successfully.');
+      return true;
     } catch (error) {
       setErrorMessage(error.message);
+      return false;
     } finally {
       setLoading(false);
     }
@@ -147,56 +220,73 @@ function App() {
       await api.updateAssignedIncidentByPersonnel(token, incidentId, updateBody);
       await loadIncidentsByRole(token, user.role);
       setFeedbackMessage('Assigned incident updated successfully.');
+      return true;
     } catch (error) {
       setErrorMessage(error.message);
+      return false;
     } finally {
       setLoading(false);
     }
   };
 
+  const isResident = user?.role === 'resident';
+  const isAdmin = user?.role === 'admin';
+  const isPersonnel = user?.role === 'personnel';
+
   return (
-    <div className="page-shell">
-      <header className="topbar">
-        <div>
-          <p className="brand">Barangay Incident Reporting System</p>
-          {user && <p className="role">Logged in as {user.fullName} ({user.role})</p>}
-        </div>
-        {user && (
-          <button type="button" onClick={handleLogout} className="ghost-btn">
-            Logout
-          </button>
-        )}
-      </header>
+    <div className="app-shell">
+      {!user && (
+        <LoginForm
+          onLogin={handleLogin}
+          onRegister={handleRegister}
+          loading={loading}
+          errorMessage={errorMessage}
+        />
+      )}
 
-      {errorMessage && <p className="message error container-message">{errorMessage}</p>}
-
-      {!user && <LoginForm onLogin={handleLogin} loading={loading} errorMessage={errorMessage} />}
-
-      {user?.role === 'resident' && (
+      {isResident && (
         <ResidentDashboard
+          user={user}
           incidents={incidents}
           onCreateIncident={handleCreateIncident}
+          onUpdateIncident={handleResidentUpdate}
+          onLogout={handleLogout}
           loading={loading}
-          feedbackMessage={feedbackMessage}
         />
       )}
 
-      {user?.role === 'admin' && (
-        <AdminDashboard
-          incidents={incidents}
-          onUpdate={handleAdminUpdate}
-          loading={loading}
-          feedbackMessage={feedbackMessage}
-        />
+      {(isAdmin || isPersonnel) && (
+        <>
+          {errorMessage && <p className="message error container-message">{errorMessage}</p>}
+
+          {isAdmin && (
+            <AdminDashboard
+              user={user}
+              incidents={incidents}
+              users={users}
+              onUpdate={handleAdminUpdate}
+              onLoadUsers={handleLoadUsers}
+              onLogout={handleLogout}
+              loading={loading}
+            />
+          )}
+
+          {isPersonnel && (
+            <PersonnelDashboard
+              user={user}
+              incidents={incidents}
+              onUpdate={handlePersonnelUpdate}
+              onLogout={handleLogout}
+              loading={loading}
+            />
+          )}
+        </>
       )}
 
-      {user?.role === 'personnel' && (
-        <PersonnelDashboard
-          incidents={incidents}
-          onUpdate={handlePersonnelUpdate}
-          loading={loading}
-          feedbackMessage={feedbackMessage}
-        />
+      {(feedbackMessage || errorMessage) && (
+        <div className={`toast ${errorMessage ? 'error' : 'success'}`}>
+          {errorMessage || feedbackMessage}
+        </div>
       )}
     </div>
   );

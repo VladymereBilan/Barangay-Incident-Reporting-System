@@ -36,6 +36,47 @@ const getResidentIncidents = async (req, res, next) => {
   }
 };
 
+const updateIncidentByResident = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { description, location, incidentDate, residentNotes } = req.body;
+
+    const incident = await Incident.findById(id);
+    if (!incident) {
+      return res.status(404).json({ message: 'Incident not found.' });
+    }
+
+    if (incident.reportedBy.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: 'You can only update your own reported incidents.' });
+    }
+
+    if (typeof description !== 'undefined') {
+      incident.description = description;
+    }
+
+    if (typeof location !== 'undefined') {
+      incident.location = location;
+    }
+
+    if (typeof incidentDate !== 'undefined') {
+      incident.incidentDate = incidentDate;
+    }
+
+    if (typeof residentNotes !== 'undefined') {
+      incident.residentNotes = residentNotes;
+    }
+
+    await incident.save();
+
+    res.status(200).json({
+      message: 'Reported incident updated successfully.',
+      data: incident
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 const getAllIncidentsForAdmin = async (req, res, next) => {
   try {
     const incidents = await Incident.find()
@@ -136,6 +177,7 @@ const updateAssignedIncidentByPersonnel = async (req, res, next) => {
 module.exports = {
   createIncident,
   getResidentIncidents,
+  updateIncidentByResident,
   getAllIncidentsForAdmin,
   updateIncidentByAdmin,
   getAssignedIncidentsForPersonnel,

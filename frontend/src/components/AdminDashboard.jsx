@@ -1,9 +1,42 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import logo from '../assets/barangay-logo.jpg';
+import searchIcon from '../assets/magnifying glass.jpg';
 
 const statuses = ['submitted', 'under_review', 'assigned', 'in_progress', 'resolved', 'rejected'];
 
-function AdminDashboard({ incidents, onUpdate, loading, feedbackMessage }) {
+const getStatusKey = (status) => {
+  if (!status) {
+    return 'pending';
+  }
+  const normalized = status.toLowerCase();
+  if (normalized.includes('progress')) {
+    return 'in-progress';
+  }
+  if (normalized.includes('resolve')) {
+    return 'resolved';
+  }
+  if (normalized.includes('reject')) {
+    return 'rejected';
+  }
+  return normalized;
+};
+
+function AdminDashboard({ user, incidents, users, onUpdate, onLoadUsers, onLogout, loading }) {
   const [updates, setUpdates] = useState({});
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all');
+  const [activeView, setActiveView] = useState('dashboard');
+  useEffect(() => {
+    if (users.length > 0 || !onLoadUsers) {
+      return;
+    }
+    onLoadUsers();
+  }, [onLoadUsers, users.length]);
+
+  const personnelOptions = useMemo(() => {
+    return users.filter((person) => person.role === 'personnel');
+  }, [users]);
+
 
   const setField = (incidentId, field, value) => {
     setUpdates((prev) => ({
@@ -15,82 +48,289 @@ function AdminDashboard({ incidents, onUpdate, loading, feedbackMessage }) {
     }));
   };
 
+  const handleIncidentSave = async (incident, local) => {
+    const updated = await onUpdate(incident._id, {
+      status: local.status ?? incident.status,
+      assignedTo: local.assignedTo ?? incident.assignedTo?._id ?? '',
+      adminNotes: local.adminNotes ?? ''
+    });
+    if (updated) {
+      setUpdates((prev) => ({ ...prev, [incident._id]: {} }));
+    }
+  };
+
+  const stats = useMemo(() => {
+    return incidents.reduce(
+      (acc, incident) => {
+        const statusKey = getStatusKey(incident.status);
+        acc.total += 1;
+        if (statusKey === 'pending' || statusKey === 'submitted') {
+          acc.pending += 1;
+        } else if (statusKey === 'in-progress') {
+          acc.inProgress += 1;
+        } else if (statusKey === 'resolved') {
+          acc.resolved += 1;
+        }
+        return acc;
+      },
+      { total: 0, pending: 0, inProgress: 0, resolved: 0 }
+    );
+  }, [incidents]);
+
+  const filteredIncidents = useMemo(() => {
+    const keyword = search.trim().toLowerCase();
+    return incidents.filter((incident) => {
+      const statusKey = getStatusKey(incident.status);
+      const matchesFilter = filter === 'all' || statusKey === filter;
+      const matchesSearch =
+        !keyword ||
+        incident.title?.toLowerCase().includes(keyword) ||
+        incident.description?.toLowerCase().includes(keyword) ||
+        incident.location?.toLowerCase().includes(keyword);
+      return matchesFilter && matchesSearch;
+    });
+  }, [filter, incidents, search]);
+
   return (
-    <section className="card full-width">
-      <h2>Admin Incident Management</h2>
-      {feedbackMessage && <p className="message success">{feedbackMessage}</p>}
-      {incidents.length === 0 && <p className="empty">No incidents found.</p>}
+    <div className="resident-shell">
+      <aside className="sidebar">
+        <div className="sidebar-brand">
+          <img src={logo} alt="Barangay IRS logo" className="brand-logo" />
+          <div>
+            <p className="brand-title">Barangay IRS</p>
+            <p className="brand-subtitle">Admin Portal</p>
+          </div>
+        </div>
 
-      <ul className="list">
-        {incidents.map((incident) => {
-          const local = updates[incident._id] || {};
+        <nav className="sidebar-nav">
+          <button
+            type="button"
+            className={`nav-item ${activeView === 'dashboard' ? 'active' : ''}`}
+            onClick={() => setActiveView('dashboard')}
+          >
+            Dashboard
+          </button>
+        </nav>
 
-          return (
-            <li key={incident._id} className="list-item">
-              <div className="list-row">
-                <strong>{incident.title}</strong>
-                <span className="badge">{incident.status}</span>
+        <div className="sidebar-profile">
+          <div className="avatar">{user?.fullName?.[0] || 'A'}</div>
+          <div>
+            <p className="profile-name">{user?.fullName || 'Admin'}</p>
+            <p className="profile-email">{user?.email || 'admin@example.com'}</p>
+          </div>
+        </div>
+
+        <button type="button" className="sidebar-logout" onClick={onLogout}>
+          Logout
+        </button>
+      </aside>
+
+      <main className="resident-main">
+        <header className="resident-topbar">
+          <div className="search-field">
+            <img src={searchIcon} alt="" className="search-icon" aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Search incidents..."
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+          <div className="topbar-actions" />
+        </header>
+
+        <div className="resident-content">
+          <div className="resident-header">
+            <div>
+              <h1>Admin Dashboard</h1>
+              <p>Manage incidents and assignments</p>
+            </div>
+          </div>
+
+          {activeView !== 'users' && (
+            <section className="stat-grid">
+              <div className="stat-card stat-total">
+                <div>
+                  <p>Total Reports</p>
+                  <strong>{stats.total}</strong>
+                </div>
               </div>
-
-              <p>{incident.description}</p>
-              <small>
-                Reported by: {incident.reportedBy?.fullName || 'Unknown'} | Location: {incident.location}
-              </small>
-
-              <div className="inline-form">
-                <label>
-                  Status
-                  <select
-                    value={local.status ?? incident.status}
-                    onChange={(event) => setField(incident._id, 'status', event.target.value)}
-                  >
-                    {statuses.map((status) => (
-                      <option key={status} value={status}>
-                        {status}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label>
-                  Assign Personnel ID
-                  <input
-                    type="text"
-                    value={local.assignedTo ?? incident.assignedTo?._id ?? ''}
-                    onChange={(event) => setField(incident._id, 'assignedTo', event.target.value)}
-                    placeholder="MongoDB user id"
-                  />
-                </label>
-
-                <label>
-                  Admin Notes
-                  <input
-                    type="text"
-                    value={local.adminNotes ?? incident.adminNotes ?? ''}
-                    onChange={(event) => setField(incident._id, 'adminNotes', event.target.value)}
-                    placeholder="Optional notes"
-                  />
-                </label>
-
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() =>
-                    onUpdate(incident._id, {
-                      status: local.status ?? incident.status,
-                      assignedTo: local.assignedTo ?? incident.assignedTo?._id ?? '',
-                      adminNotes: local.adminNotes ?? incident.adminNotes ?? ''
-                    })
-                  }
-                >
-                  {loading ? 'Saving...' : 'Update'}
-                </button>
+              <div className="stat-card stat-pending">
+                <div>
+                  <p>Pending</p>
+                  <strong>{stats.pending}</strong>
+                </div>
               </div>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+              <div className="stat-card stat-progress">
+                <div>
+                  <p>In Progress</p>
+                  <strong>{stats.inProgress}</strong>
+                </div>
+              </div>
+              <div className="stat-card stat-resolved">
+                <div>
+                  <p>Resolved</p>
+                  <strong>{stats.resolved}</strong>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <div className="content-grid single">
+            <section className="incident-panel">
+              {activeView !== 'users' && (
+                <>
+                  <div className="panel-header">
+                    <h2>Incident Management</h2>
+                    <div className="filter-tabs">
+                      {['all', 'pending', 'in-progress', 'resolved'].map((key) => (
+                        <button
+                          key={key}
+                          type="button"
+                          className={`tab-btn ${filter === key ? 'active' : ''}`}
+                          onClick={() => setFilter(key)}
+                        >
+                          {key === 'all' ? 'All Reports' : key.replace('-', ' ')}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {filteredIncidents.length === 0 && <p className="empty">No incidents found.</p>}
+
+                  <ul className="list">
+                    {filteredIncidents.map((incident) => {
+                      const local = updates[incident._id] || {};
+                      return (
+                        <li key={incident._id} className="list-item">
+                          <div className="list-row">
+                            <strong>{incident.title}</strong>
+                            <span className="badge">{incident.status}</span>
+                          </div>
+
+                          <p>{incident.description}</p>
+                          <small>
+                            Reported by: {incident.reportedBy?.fullName || 'Unknown'} | Location: {incident.location}
+                          </small>
+                          <p className="helper-text">
+                            Resident Additional Information: {incident.residentNotes?.trim() || 'No additional information yet.'}
+                          </p>
+
+                          <div className="inline-form">
+                            <label>
+                              Status
+                              <select
+                                value={local.status ?? incident.status}
+                                onChange={(event) => setField(incident._id, 'status', event.target.value)}
+                              >
+                                {statuses.map((status) => (
+                                  <option key={status} value={status}>
+                                    {status}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+
+                            <label>
+                              Assign Personnel
+                              <select
+                                value={local.assignedTo ?? incident.assignedTo?._id ?? ''}
+                                onChange={(event) => setField(incident._id, 'assignedTo', event.target.value)}
+                              >
+                                <option value="">Unassigned</option>
+                                {personnelOptions.map((person) => (
+                                  <option key={person._id} value={person._id}>
+                                    {person.fullName} ({person.email})
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+
+                            <label>
+                              Admin Notes
+                              <input
+                                type="text"
+                                value={local.adminNotes ?? ''}
+                                onChange={(event) => setField(incident._id, 'adminNotes', event.target.value)}
+                                placeholder={incident.adminNotes?.trim() || 'Optional notes'}
+                              />
+                            </label>
+
+                            <button
+                              type="button"
+                              disabled={loading}
+                              onClick={() => handleIncidentSave(incident, local)}
+                            >
+                              {loading ? 'Saving...' : 'Update'}
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
+
+              {activeView === 'users' && (
+                <>
+                  <div className="panel-header">
+                    <h2>User Directory</h2>
+                    <div className="filter-tabs">
+                      {['all', 'admin', 'personnel', 'resident'].map((role) => (
+                        <button
+                          key={role}
+                          type="button"
+                          className={`tab-btn ${filter === role ? 'active' : ''}`}
+                          onClick={() => setFilter(role)}
+                        >
+                          {role === 'all' ? 'All Roles' : role}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {users.length === 0 && <p className="empty">No users found.</p>}
+
+                  <div className="user-grid">
+                    {users
+                      .filter((person) => {
+                        if (filter === 'all') {
+                          return true;
+                        }
+                        return person.role === filter;
+                      })
+                      .filter((person) => {
+                        const keyword = search.trim().toLowerCase();
+                        if (!keyword) {
+                          return true;
+                        }
+                        return (
+                          person.fullName?.toLowerCase().includes(keyword) ||
+                          person.email?.toLowerCase().includes(keyword) ||
+                          person.role?.toLowerCase().includes(keyword)
+                        );
+                      })
+                      .map((person) => (
+                        <article key={person._id} className="user-card">
+                          <div className="user-header">
+                            <div className="avatar">{person.fullName?.[0] || 'U'}</div>
+                            <div>
+                              <p className="profile-name">{person.fullName || 'Unknown'}</p>
+                              <p className="profile-email">{person.email}</p>
+                            </div>
+                            <span className={`status-pill ${person.role}`}>{person.role}</span>
+                          </div>
+                          <p className="helper-text">Created: {new Date(person.createdAt).toLocaleDateString()}</p>
+                        </article>
+                      ))}
+                  </div>
+                </>
+              )}
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }
 

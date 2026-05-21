@@ -32,6 +32,7 @@ const request = async (path, options = {}) => {
 };
 
 export const api = {
+  register: (body) => request('/api/auth/register', { method: 'POST', body: JSON.stringify(body) }),
   login: (body) => request('/api/auth/login', { method: 'POST', body: JSON.stringify(body) }),
   getMyProfile: (token) =>
     request('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } }),
@@ -44,6 +45,12 @@ export const api = {
     }),
   getMyIncidents: (token) =>
     request('/api/incidents/my-reports', { headers: { Authorization: `Bearer ${token}` } }),
+  updateIncidentByResident: (token, incidentId, body) =>
+    request(`/api/incidents/resident/${incidentId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body)
+    }),
 
   getAllIncidentsForAdmin: (token) =>
     request('/api/incidents/admin/all', { headers: { Authorization: `Bearer ${token}` } }),
@@ -61,5 +68,7 @@ export const api = {
       method: 'PATCH',
       headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify(body)
-    })
+    }),
+
+  getAllUsers: (token) => request('/api/users', { headers: { Authorization: `Bearer ${token}` } })
 };
