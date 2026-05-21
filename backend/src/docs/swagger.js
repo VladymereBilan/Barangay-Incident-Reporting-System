@@ -240,6 +240,55 @@ const swaggerDefinition = {
           403: { description: 'Forbidden.' }
         }
       }
+    },
+    '/users/{id}': {
+      patch: {
+        summary: 'Admin update user',
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' }
+          }
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: {
+                  fullName: { type: 'string' },
+                  email: { type: 'string', format: 'email' },
+                  role: { type: 'string', enum: ['resident', 'admin', 'personnel'] },
+                  password: { type: 'string', minLength: 6 },
+                  isActive: { type: 'boolean' }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          200: { description: 'User updated.' },
+          403: { description: 'Forbidden.' }
+        }
+      },
+      delete: {
+        summary: 'Admin delete user',
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: { type: 'string' }
+          }
+        ],
+        responses: {
+          200: { description: 'User deleted.' },
+          403: { description: 'Forbidden.' }
+        }
+      }
     }
   }
 };

@@ -23,6 +23,10 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ['resident', 'admin', 'personnel'],
       default: 'resident'
+    },
+    isActive: {
+      type: Boolean,
+      default: true
     }
   },
   {

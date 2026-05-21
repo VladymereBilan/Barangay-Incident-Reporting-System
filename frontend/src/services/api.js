@@ -70,5 +70,16 @@ export const api = {
       body: JSON.stringify(body)
     }),
 
-  getAllUsers: (token) => request('/api/users', { headers: { Authorization: `Bearer ${token}` } })
+  getAllUsers: (token) => request('/api/users', { headers: { Authorization: `Bearer ${token}` } }),
+  updateUser: (token, userId, body) =>
+    request(`/api/users/${userId}`, {
+      method: 'PATCH',
+      headers: { Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body)
+    }),
+  deleteUser: (token, userId) =>
+    request(`/api/users/${userId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` }
+    })
 };

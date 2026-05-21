@@ -160,6 +160,56 @@ function App() {
     }
   };
 
+  const handleUpdateUser = async (userId, updateBody) => {
+    if (!token) {
+      return false;
+    }
+    setLoading(true);
+    clearMessages();
+    try {
+      const response = await api.updateUser(token, userId, updateBody);
+      await handleLoadUsers();
+      setFeedbackMessage('User updated successfully.');
+
+      if (response.data && response.data._id === user?._id && response.data.isActive === false) {
+        handleLogout();
+        return true;
+      }
+
+      return true;
+    } catch (error) {
+      setErrorMessage(error.message);
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeleteUser = async (userId) => {
+    if (!token) {
+      return false;
+    }
+    setLoading(true);
+    clearMessages();
+    try {
+      await api.deleteUser(token, userId);
+      await handleLoadUsers();
+      setFeedbackMessage('User deleted successfully.');
+
+      if (userId === user?._id) {
+        handleLogout();
+        return true;
+      }
+
+      return true;
+    } catch (error) {
+      setErrorMessage(error.message);
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleCreateIncident = async (incidentForm) => {
     setLoading(true);
     clearMessages();
@@ -266,6 +316,8 @@ function App() {
               users={users}
               onUpdate={handleAdminUpdate}
               onLoadUsers={handleLoadUsers}
+              onUpdateUser={handleUpdateUser}
+              onDeleteUser={handleDeleteUser}
               onLogout={handleLogout}
               loading={loading}
             />

@@ -21,11 +21,22 @@ const getStatusKey = (status) => {
   return normalized;
 };
 
-function AdminDashboard({ user, incidents, users, onUpdate, onLoadUsers, onLogout, loading }) {
+function AdminDashboard({
+  user,
+  incidents,
+  users,
+  onUpdate,
+  onLoadUsers,
+  onUpdateUser,
+  onDeleteUser,
+  onLogout,
+  loading
+}) {
   const [updates, setUpdates] = useState({});
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [activeView, setActiveView] = useState('dashboard');
+  const [userEdits, setUserEdits] = useState({});
   useEffect(() => {
     if (users.length > 0 || !onLoadUsers) {
       return;
@@ -48,6 +59,16 @@ function AdminDashboard({ user, incidents, users, onUpdate, onLoadUsers, onLogou
     }));
   };
 
+  const setUserField = (userId, field, value) => {
+    setUserEdits((prev) => ({
+      ...prev,
+      [userId]: {
+        ...prev[userId],
+        [field]: value
+      }
+    }));
+  };
+
   const handleIncidentSave = async (incident, local) => {
     const updated = await onUpdate(incident._id, {
       status: local.status ?? incident.status,
@@ -57,6 +78,49 @@ function AdminDashboard({ user, incidents, users, onUpdate, onLoadUsers, onLogou
     if (updated) {
       setUpdates((prev) => ({ ...prev, [incident._id]: {} }));
     }
+  };
+
+  const handleUserSave = async (person) => {
+    if (!onUpdateUser) {
+      return;
+    }
+    const local = userEdits[person._id] || {};
+    const payload = {
+      fullName: local.fullName ?? person.fullName,
+      email: local.email ?? person.email,
+      role: local.role ?? person.role,
+      isActive: typeof local.isActive === 'boolean' ? local.isActive : person.isActive
+    };
+
+    if (local.password) {
+      payload.password = local.password;
+    }
+
+    const updated = await onUpdateUser(person._id, payload);
+    if (updated) {
+      setUserEdits((prev) => ({ ...prev, [person._id]: { password: '' } }));
+    }
+  };
+
+  const handleUserToggle = async (person, isActive) => {
+    if (!onUpdateUser) {
+      return;
+    }
+    const updated = await onUpdateUser(person._id, { isActive });
+    if (updated) {
+      setUserEdits((prev) => ({ ...prev, [person._id]: { ...prev[person._id], isActive } }));
+    }
+  };
+
+  const handleUserDelete = async (person) => {
+    if (!onDeleteUser) {
+      return;
+    }
+    const confirmed = window.confirm(`Delete ${person.fullName}? This cannot be undone.`);
+    if (!confirmed) {
+      return;
+    }
+    await onDeleteUser(person._id);
   };
 
   const stats = useMemo(() => {
@@ -109,6 +173,13 @@ function AdminDashboard({ user, incidents, users, onUpdate, onLoadUsers, onLogou
             onClick={() => setActiveView('dashboard')}
           >
             Dashboard
+          </button>
+          <button
+            type="button"
+            className={`nav-item ${activeView === 'users' ? 'active' : ''}`}
+            onClick={() => setActiveView('users')}
+          >
+            Manage User Accounts
           </button>
         </nav>
 
@@ -270,64 +341,132 @@ function AdminDashboard({ user, incidents, users, onUpdate, onLoadUsers, onLogou
                   </ul>
                 </>
               )}
-
-              {activeView === 'users' && (
-                <>
-                  <div className="panel-header">
-                    <h2>User Directory</h2>
-                    <div className="filter-tabs">
-                      {['all', 'admin', 'personnel', 'resident'].map((role) => (
-                        <button
-                          key={role}
-                          type="button"
-                          className={`tab-btn ${filter === role ? 'active' : ''}`}
-                          onClick={() => setFilter(role)}
-                        >
-                          {role === 'all' ? 'All Roles' : role}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {users.length === 0 && <p className="empty">No users found.</p>}
-
-                  <div className="user-grid">
-                    {users
-                      .filter((person) => {
-                        if (filter === 'all') {
-                          return true;
-                        }
-                        return person.role === filter;
-                      })
-                      .filter((person) => {
-                        const keyword = search.trim().toLowerCase();
-                        if (!keyword) {
-                          return true;
-                        }
-                        return (
-                          person.fullName?.toLowerCase().includes(keyword) ||
-                          person.email?.toLowerCase().includes(keyword) ||
-                          person.role?.toLowerCase().includes(keyword)
-                        );
-                      })
-                      .map((person) => (
-                        <article key={person._id} className="user-card">
-                          <div className="user-header">
-                            <div className="avatar">{person.fullName?.[0] || 'U'}</div>
-                            <div>
-                              <p className="profile-name">{person.fullName || 'Unknown'}</p>
-                              <p className="profile-email">{person.email}</p>
-                            </div>
-                            <span className={`status-pill ${person.role}`}>{person.role}</span>
-                          </div>
-                          <p className="helper-text">Created: {new Date(person.createdAt).toLocaleDateString()}</p>
-                        </article>
-                      ))}
-                  </div>
-                </>
-              )}
             </section>
           </div>
+
+          {activeView === 'users' && (
+            <section className="incident-panel user-management">
+              <div className="panel-header">
+                <h2>Manage User Accounts</h2>
+                <p className="panel-subtitle">Edit user details, roles, disable accounts, or delete users.</p>
+                <div className="filter-tabs">
+                  {['all', 'admin', 'personnel', 'resident'].map((role) => (
+                    <button
+                      key={role}
+                      type="button"
+                      className={`tab-btn ${filter === role ? 'active' : ''}`}
+                      onClick={() => setFilter(role)}
+                    >
+                      {role === 'all' ? 'All Roles' : role}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {users.length === 0 && <p className="empty">No users found.</p>}
+
+              <div className="user-grid">
+                {users
+                  .filter((person) => {
+                    if (filter === 'all') {
+                      return true;
+                    }
+                    return person.role === filter;
+                  })
+                  .filter((person) => {
+                    const keyword = search.trim().toLowerCase();
+                    if (!keyword) {
+                      return true;
+                    }
+                    return (
+                      person.fullName?.toLowerCase().includes(keyword) ||
+                      person.email?.toLowerCase().includes(keyword) ||
+                      person.role?.toLowerCase().includes(keyword)
+                    );
+                  })
+                  .map((person) => {
+                    const local = userEdits[person._id] || {};
+                    const activeValue = typeof local.isActive === 'boolean' ? local.isActive : person.isActive;
+                    return (
+                      <article key={person._id} className="user-card editable">
+                        <div className="user-header">
+                          <div className="avatar">{person.fullName?.[0] || 'U'}</div>
+                          <div>
+                            <p className="profile-name">{person.fullName || 'Unknown'}</p>
+                            <p className="profile-email">{person.email}</p>
+                          </div>
+                          <span className={`status-pill ${person.role}`}>{person.role}</span>
+                        </div>
+
+                        <div className="user-fields">
+                          <label>
+                            Full Name
+                            <input
+                              type="text"
+                              value={local.fullName ?? person.fullName}
+                              onChange={(event) => setUserField(person._id, 'fullName', event.target.value)}
+                            />
+                          </label>
+
+                          <label>
+                            Email
+                            <input
+                              type="email"
+                              value={local.email ?? person.email}
+                              onChange={(event) => setUserField(person._id, 'email', event.target.value)}
+                            />
+                          </label>
+
+                          <label>
+                            Role
+                            <select
+                              value={local.role ?? person.role}
+                              onChange={(event) => setUserField(person._id, 'role', event.target.value)}
+                            >
+                              <option value="resident">Resident</option>
+                              <option value="personnel">Personnel</option>
+                              <option value="admin">Admin</option>
+                            </select>
+                          </label>
+
+                          <label>
+                            New Password
+                            <input
+                              type="password"
+                              value={local.password ?? ''}
+                              onChange={(event) => setUserField(person._id, 'password', event.target.value)}
+                              placeholder="Leave blank to keep"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="user-actions">
+                          <button type="button" onClick={() => handleUserSave(person)} disabled={loading}>
+                            {loading ? 'Saving...' : 'Save Changes'}
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary-btn"
+                            onClick={() => handleUserToggle(person, !activeValue)}
+                            disabled={loading}
+                          >
+                            {activeValue ? 'Disable Account' : 'Enable Account'}
+                          </button>
+                          <button
+                            type="button"
+                            className="danger-btn"
+                            onClick={() => handleUserDelete(person)}
+                            disabled={loading}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+              </div>
+            </section>
+          )}
         </div>
       </main>
     </div>
